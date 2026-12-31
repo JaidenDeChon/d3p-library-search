@@ -1,0 +1,8 @@
+{
+  "name": "library-search",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./tools.mjs", "./search": "./search.mjs" },
+  "dependencies": { "@openzim/libzim": "4.7.0", "cheerio": "^1.1.0" },
+  "trustedDependencies": ["@openzim/libzim"]
+}
