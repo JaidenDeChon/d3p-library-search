@@ -1,5 +1,7 @@
 # Library search
 
+The offline library part of [d3p](https://github.com/JaidenDeChon/d3p).
+
 Searches offline `.zim` collections (Wikipedia, textbooks, Stack Exchange, medical references) so a local model can answer from them and cite its sources. Read-only and offline.
 
 | File | What it does |
