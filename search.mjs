@@ -152,7 +152,7 @@ export function search(books, question, { topic, limit = 5 } = {}) {
   const picked = books.filter(b => topic ? b.topic === topic || b.kind === topic : b.kind !== 'literature')
   const pool = []
   for (const book of picked) {
-    for (const [path, rank] of candidates(book, question, keys, picked.length > 4 ? 5 : 10)) {
+    for (const [path, rank] of candidates(book, question, keys, book.id.startsWith('wikipedia') || picked.length <= 4 ? 10 : 5)) {
       let page
       try { page = passagesOf(book, path) } catch { continue }
       if (page.vague) continue
