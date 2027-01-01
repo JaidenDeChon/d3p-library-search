@@ -1,5 +1,5 @@
 // The two tools a model gets, shared by the MCP server and the `ask` command.
-import { openLibrary, passagesOf, search } from './search.mjs'
+import { hasPage, openLibrary, passagesOf, search } from './search.mjs'
 
 const LABEL = { reference: 'reference', encyclopedia: 'encyclopedia', community: 'community answers, check against another source', literature: 'literature, not a source of facts' }
 
@@ -35,7 +35,7 @@ export function libraryTools(dirs, reader = 'http://127.0.0.1:4321', seen = null
       run: ({ source }) => {
         const m = /^([^:]+):(.+?)(?:#(\d+))?$/.exec(String(source ?? ''))
         const book = m && library().find(b => b.id === m[1])
-        if (!book || !book.zim.hasEntryByPath(m[2])) return 'No such source. Copy the "source" value from a search result.'
+        if (!book || !hasPage(book, m[2])) return 'No such source. Copy the "source" value from a search result.'
         const page = passagesOf(book, m[2])
         const from = Number(m[3] ?? 0)
         const part = page.passages.slice(from, from + 5)

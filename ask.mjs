@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env -S node --disable-warning=ExperimentalWarning
 // Asks a local model a question it has to answer from the offline library.
 // Needs a llama.cpp server (or any OpenAI-compatible one) at MODEL_URL.
 //   LIBRARY_DIRS=/path node ask.mjs "your question"     or no question, to chat

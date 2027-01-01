@@ -2,6 +2,7 @@
 // Uses the full-text index each .zim already has, then ranks individual passages.
 import { existsSync, readdirSync, statSync } from 'node:fs'
 import { basename, join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { Archive, Query, Searcher, SuggestionSearcher } from '@openzim/libzim'
 import * as cheerio from 'cheerio'
 
@@ -34,7 +35,16 @@ export function openLibrary(dirs) {
       else if (depth && statSync(full).isDirectory()) visit(full, f, depth - 1)
     }
   }
-  for (const d of dirs) visit(d, 'general', 1)
+  for (const d of dirs) {
+    const from = books.length
+    visit(d, 'general', 1)
+    // Text of the PDFs inside these collections, made by index-pdfs.mjs.
+    const file = join(d, 'pdf-text.sqlite')
+    if (!existsSync(file)) continue
+    const db = new DatabaseSync(file, { readOnly: true, timeout: 5000 })
+    const has = new Set(db.prepare('select distinct book from done').all().map(r => r.book))
+    for (const b of books.slice(from)) if (has.has(b.id)) b.pdf = db
+  }
   return books
 }
 
@@ -68,9 +78,29 @@ function candidates(book, q, keys, limit) {
   return [...found].sort((a, b) => b[1] - a[1]).slice(0, limit)
 }
 
+const PDF = /^pdf-(\d+)$/
+/** Whether a path from a search result exists in this collection. */
+export const hasPage = (book, path) => PDF.test(path) ? !!book.pdf?.prepare('select 1 from pages where rowid = ? and book = ?').get(Number(PDF.exec(path)[1]), book.id) : book.zim.hasEntryByPath(path)
+
+/** A PDF page and the two after it, as passages. */
+function pdfPassages(book, row) {
+  const rows = book.pdf.prepare('select rowid, text, title, path, page from pages where rowid between ? and ?').all(row, row + 2)
+  const out = []
+  for (const r of rows.filter(r => r.path === rows[0].path)) {
+    for (let rest = r.text; rest;) {
+      let piece = rest
+      if (piece.length > PASSAGE) { const cut = rest.lastIndexOf('. ', PASSAGE); piece = rest.slice(0, cut > 300 ? cut + 1 : PASSAGE) }
+      rest = rest.slice(piece.length).trim()
+      out.push({ heading: `page ${r.page}`, text: piece, row: r.rowid })
+    }
+  }
+  return { title: rows[0].title.replace(/\.\d{1,3}$/, ''), vague: false, passages: out }
+}
+
 const pages = new Map()
 /** An article as plain passages, each with the heading it sits under. */
 export function passagesOf(book, path) {
+  if (PDF.test(path)) return pdfPassages(book, Number(PDF.exec(path)[1]))
   const key = `${book.id}:${path}`
   if (pages.has(key)) return pages.get(key)
   const item = book.zim.getEntryByPath(path).getItem(true)
@@ -134,6 +164,22 @@ export function search(books, question, { topic, limit = 5 } = {}) {
         pool.push({ book, path, title: page.title, i, rank, ...p, tf, len: w.length, inTitle })
       })
     }
+  }
+  for (const db of new Set(picked.map(b => b.pdf).filter(Boolean))) {
+    const from = new Map(picked.filter(b => b.pdf === db).map(b => [b.id, b]))
+    const rows = db.prepare(`select rowid, book from pages where pages match ? and book in (${[...from].map(() => '?').join(',')}) order by bm25(pages, 1, 2) limit 15`).all(keys.map(k => `"${k}"`).join(' OR '), ...from.keys())
+    rows.forEach((r, n) => {
+      const book = from.get(r.book)
+      const page = pdfPassages(book, r.rowid)
+      const inTitle = new Set(words(page.title).map(stem))
+      page.passages.forEach((p, i) => {
+        if (p.row !== r.rowid) return
+        const w = words(p.text).map(stem)
+        const tf = new Map()
+        for (const x of w) tf.set(x, (tf.get(x) ?? 0) + 1)
+        pool.push({ book, path: `pdf-${r.rowid}`, title: page.title, i, rank: 1 / (1 + n * 0.15), ...p, tf, len: w.length, inTitle })
+      })
+    })
   }
   // BM25: rare words count for more, long passages don't win by length.
   const stems = [...new Set(keys.map(stem))]

@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env -S node --disable-warning=ExperimentalWarning
 // An MCP server that lets a local model search the offline library and cite it.
 // It only reads .zim files, and never goes online.
 //   LIBRARY_DIRS=/path/one:/path/two node library.mjs
